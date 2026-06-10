@@ -22,8 +22,25 @@ function targetRate(totalMin, level, customRate) {
 
 function buildPlan({ totalMin, gelCarbs, level, customRate, caf }) {
   const rate = targetRate(totalMin, level, customRate);
+
+  // Short races (<70 min): glycogen won't deplete, but a start-line gel is standard
+  // racing practice. Recommend one gel at the gun, framed as a performance aid.
+  if (rate === 0 && totalMin > 0 && gelCarbs > 0) {
+    const cafMgs = caf.enabled ? caf.mgs.map(Number).filter((m) => m > 0) : [];
+    const startCaf = cafMgs.length > 0 ? cafMgs[0] : null;
+    return {
+      rate: 0,
+      shortRace: true,
+      gels: [0], // minute 0 = start line
+      cafSlots: startCaf !== null ? { 0: startCaf } : {},
+      totalCarbs: startCaf !== null ? Number(caf.carbs) || gelCarbs : gelCarbs,
+      effectiveRate: 0,
+      cafPreRace: false,
+    };
+  }
+
   if (rate === 0 || !gelCarbs || gelCarbs <= 0 || totalMin <= 0) {
-    return { rate, gels: [], totalCarbs: 0, effectiveRate: 0, cafSlots: {}, cafPreRace: false };
+    return { rate, shortRace: false, gels: [], totalCarbs: 0, effectiveRate: 0, cafSlots: {}, cafPreRace: false };
   }
   const need = rate * (totalMin / 60);
   // Min tier: never round below the floor. Other tiers: never undershoot target by >10%.
@@ -76,7 +93,7 @@ function buildPlan({ totalMin, gelCarbs, level, customRate, caf }) {
   const cafCarbsEach = Number(caf.carbs) || gelCarbs;
   const totalCarbs = (count - cafCount) * gelCarbs + cafCount * cafCarbsEach;
   const effectiveRate = Math.round(totalCarbs / (totalMin / 60));
-  return { rate, gels, totalCarbs, effectiveRate, cafSlots, cafPreRace };
+  return { rate, shortRace: false, gels, totalCarbs, effectiveRate, cafSlots, cafPreRace };
 }
 
 const fmtClock = (min) => {
@@ -311,28 +328,36 @@ export default function FuelPlanner() {
                 Gels needed
               </div>
               <div className="display font-bold leading-none" style={{ fontSize: "72px" }}>
-                {plan.rate === 0 ? "0" : plan.gels.length}
+                {plan.gels.length}
               </div>
             </div>
             <div className="text-right text-xs space-y-1" style={{ color: "#4A4E55" }}>
-              <div><span className="font-semibold" style={{ color: "#16181D" }}>{plan.rate} g/h</span> target</div>
-              <div>{plan.effectiveRate} g/h with this plan</div>
+              {plan.shortRace ? (
+                <div><span className="font-semibold" style={{ color: "#16181D" }}>Race aid</span> — short race</div>
+              ) : (
+                <>
+                  <div><span className="font-semibold" style={{ color: "#16181D" }}>{plan.rate} g/h</span> target</div>
+                  <div>{plan.effectiveRate} g/h with this plan</div>
+                </>
+              )}
               <div>{plan.totalCarbs} g total · {paceStr}</div>
               <div>Carb load day before: {loadLow}–{loadHigh} g</div>
               {cafOn && <div>{totalCafMg} mg caffeine total ≈ {mgPerKg} mg/kg</div>}
             </div>
           </div>
 
-          {plan.rate === 0 ? (
-            <div className="text-sm leading-relaxed">
-              Under ~70 minutes, fueling gives no measurable benefit — water is enough. For an all-out hour, a
-              carb mouth rinse or one small gel late is the most the science supports.
-              {cafOn && (
-                <span> Caffeine still works for short races: take it 30–45 minutes before the start.</span>
-              )}
+          {plan.gels.length === 0 ? (
+            <div className="text-sm leading-relaxed" style={{ color: "#4A4E55" }}>
+              Enter your gel's carb content above to see a plan.
             </div>
           ) : (
             <>
+              {plan.shortRace && (
+                <div className="text-xs leading-relaxed mb-3 pb-3" style={{ color: "#4A4E55", borderBottom: "1px solid #D9D4C7" }}>
+                  One gel at the start line is the recommended play for a race this short. The day before and
+                  this morning's breakfast do the real fueling — see below.
+                </div>
+              )}
               {plan.cafPreRace && (
                 <div className="flex items-center gap-3 text-sm mb-1.5">
                   <span className="display font-bold px-1.5 h-6 rounded-full flex items-center justify-center text-[10px]"
@@ -345,6 +370,7 @@ export default function FuelPlanner() {
                 {plan.gels.map((t, i) => {
                   const cafMgHere = plan.cafSlots[i];
                   const isCaf = cafMgHere !== undefined;
+                  const atGun = plan.shortRace && t === 0;
                   return (
                     <div key={t} className="flex items-center gap-3 text-sm">
                       <span className="display font-bold w-6 h-6 rounded-full flex items-center justify-center text-[10px]"
@@ -354,9 +380,10 @@ export default function FuelPlanner() {
                         }}>
                         {isCaf ? "CAF" : i + 1}
                       </span>
-                      <span className="display text-lg font-semibold w-12">{fmtClock(t)}</span>
+                      <span className="display text-lg font-semibold w-12">{atGun ? "GUN" : fmtClock(t)}</span>
                       <span style={{ color: "#4A4E55" }}>
-                        ≈ km {kmAt(t)}{isCaf ? ` — ${cafMgHere} mg caffeine gel` : ""}
+                        {atGun ? "at the start line" : `≈ km ${kmAt(t)}`}
+                        {isCaf ? ` — ${cafMgHere} mg caffeine gel` : ""}
                       </span>
                     </div>
                   );
