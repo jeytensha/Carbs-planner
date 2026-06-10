@@ -1,0 +1,18 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600&display=swap');
+
+html {
+  background: #101316;
+}
+
+.display {
+  font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+}
+
+input:focus {
+  outline: 2px solid #FF5A1F;
+  outline-offset: 1px;
+}
